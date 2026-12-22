@@ -9,6 +9,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import { minimalSettlement } from "../utils/balance.utils";
+import { preferencesFromPlayers } from "../utils/settlement.utils";
 import whatsappIcon from "../assets/icons/whatsapp.svg";
 
 const Union = ({ isManagerMode }) => {
@@ -18,6 +19,7 @@ const Union = ({ isManagerMode }) => {
   const [loading, setLoading] = useState(true);
   const [expandedTables, setExpandedTables] = useState({}); // Tracks expanded state per table
   const [transactions, setTransactions] = useState([]);
+  const [generalPlayers, setGeneralPlayers] = useState([]);
 
   useEffect(() => {
     const fetchUnionAndTables = async () => {
@@ -35,12 +37,13 @@ const Union = ({ isManagerMode }) => {
 
         // For each table ID in the union, fetch the table document and its players
         const tableIds = union.tables || [];
+        const groupId = await resolveUnionGroupId(union.groupId, tableIds);
         const fetchedTables = [];
         for (const tableId of tableIds) {
           // const tableDocRef = doc(db, "tables", tableId);
           const tableDocRef = doc(
             db,
-            `groups/${union.groupId}/tables`,
+            `groups/${groupId}/tables`,
             tableId
           );
           const tableSnap = await getDoc(tableDocRef);
@@ -51,7 +54,7 @@ const Union = ({ isManagerMode }) => {
               // collection(db, "tables", tableId, "players")
               collection(
                 db,
-                `groups/${union.groupId}/tables/${tableId}/players`
+                `groups/${groupId}/tables/${tableId}/players`
               )
             );
             const players = playersQuerySnapshot.docs.map((doc) => ({
@@ -63,6 +66,18 @@ const Union = ({ isManagerMode }) => {
           }
         }
         setTablesData(fetchedTables);
+
+        if (groupId) {
+          const generalPlayersSnap = await getDocs(
+            collection(db, `groups/${groupId}/generalPlayers`)
+          );
+          setGeneralPlayers(
+            generalPlayersSnap.docs.map((playerDoc) => ({
+              id: playerDoc.id,
+              ...playerDoc.data(),
+            }))
+          );
+        }
       } catch (error) {
         console.error("Error fetching union and tables: ", error);
       } finally {
@@ -107,7 +122,10 @@ const Union = ({ isManagerMode }) => {
       final_value: data.finalTotalChips,
     }));
 
-    const txs = minimalSettlement(playersArray);
+    const txs = minimalSettlement(
+      playersArray,
+      preferencesFromPlayers(generalPlayers)
+    );
     const formattedTransactions = txs.map(([debtor, creditor, amt]) => ({
       debtor: getPlayerDetails(debtor),
       creditor: getPlayerDetails(creditor),
@@ -331,5 +349,22 @@ const Union = ({ isManagerMode }) => {
     </div>
   );
 };
+
+async function resolveUnionGroupId(groupId, tableIds) {
+  if (groupId) return groupId;
+  if (!tableIds.length) return null;
+
+  const groupsSnap = await getDocs(collection(db, "groups"));
+  for (const groupDoc of groupsSnap.docs) {
+    const tableSnap = await getDoc(
+      doc(db, `groups/${groupDoc.id}/tables/${tableIds[0]}`)
+    );
+    if (tableSnap.exists()) {
+      return groupDoc.id;
+    }
+  }
+
+  return null;
+}
 
 export default Union;

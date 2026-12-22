@@ -96,7 +96,7 @@ const DropdownWithSearch = ({ groupId, onSelectPlayer }) => {
   };
 
   return (
-    <div className="relative">
+    <div className="relative" dir="rtl">
       {/* Selected players */}
       <div className="mt-4 flex flex-wrap gap-2 justify-center">
         {selectedPlayers.map((player) => (
@@ -107,7 +107,7 @@ const DropdownWithSearch = ({ groupId, onSelectPlayer }) => {
             {player.name}
             <button
               onClick={() => handleRemovePlayer(player.id)}
-              className="ml-2 text-red-500"
+              className="ms-2 text-red-500"
             >
               &times;
             </button>
@@ -131,7 +131,7 @@ const DropdownWithSearch = ({ groupId, onSelectPlayer }) => {
       {inputValue && filteredPlayers.length > 0 && (
         <ul
           ref={listRef}
-          className="absolute w-full mt-2 bg-gray-800 text-white rounded-lg shadow-lg max-h-40 overflow-y-auto z-10"
+          className="absolute w-full mt-2 bg-gray-800 text-white rounded-lg shadow-lg max-h-40 overflow-y-auto z-10 text-right"
         >
           {filteredPlayers
             .filter(

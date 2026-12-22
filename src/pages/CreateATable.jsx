@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { db } from "../config/firebase";
 import { addDoc, collection, doc, setDoc } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
@@ -14,6 +14,7 @@ const CreateATable = ({ groupId }) => {
   const [previewImageUrl, setPreviewImageUrl] = useState(null);
   const [loadingCreateTable, setLoadingCreateTable] = useState(false);
   const [errorCreateTable, setErrorCreateTable] = useState(null);
+  const fileInputRef = useRef(null);
   const navigate = useNavigate();
 
   const handleTitleChange = (e) => {
@@ -171,7 +172,10 @@ const CreateATable = ({ groupId }) => {
   };
 
   return (
-    <div className="w-full mx-auto bg-gradient-to-r from-black via-gray-800 to-black text-white p-8 rounded-xl shadow-xl">
+    <div
+      className="w-full mx-auto bg-gradient-to-r from-black via-gray-800 to-black text-white p-8 rounded-xl shadow-xl"
+      dir="rtl"
+    >
       <h2 className="text-4xl font-bold text-center mb-6 text-yellow-400 drop-shadow-md">
         צור שולחן פוקר
       </h2>
@@ -191,7 +195,7 @@ const CreateATable = ({ groupId }) => {
       <div className="mb-4 flex flex-col">
         <label
           htmlFor="roomTitle"
-          className="text-lg font-semibold text-green-500 bg-red-90 self-end mt-4"
+          className="text-lg font-semibold text-green-500 bg-red-90 self-start mt-4"
           dir="rtl"
         >
           כותרת:
@@ -212,7 +216,7 @@ const CreateATable = ({ groupId }) => {
       <div className="mb-6 flex flex-col">
         <label
           htmlFor="roomDescription"
-          className="text-lg font-semibold text-green-500 self-end"
+          className="text-lg font-semibold text-green-500 self-start"
           dir="rtl"
         >
           תיאור:
@@ -233,20 +237,32 @@ const CreateATable = ({ groupId }) => {
       <div className="mb-4 flex flex-col">
         <label
           htmlFor="imageInput"
-          className="text-lg font-semibold text-green-500 self-end"
+          className="text-lg font-semibold text-green-500 self-start"
           dir="rtl"
         >
           העלה תמונה:
         </label>
         <input
+          ref={fileInputRef}
           type="file"
           id="imageInput"
           accept="image/*"
           onChange={handleImageChange}
-          className="w-full p-3 mt-2 rounded-lg bg-gray-900 text-white shadow-lg border border-green-500 focus:ring-2 focus:ring-green-600 focus:outline-none"
-          dir="rtl"
+          className="hidden"
           disabled={loadingCreateTable}
         />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={loadingCreateTable}
+          className="w-full p-3 mt-2 rounded-lg bg-gray-900 text-white shadow-lg border border-green-500 focus:ring-2 focus:ring-green-600 focus:outline-none flex items-center justify-between gap-3"
+          dir="rtl"
+        >
+          <span className="bg-gray-700 px-3 py-1 rounded">בחר תמונה</span>
+          <span className="text-gray-300 truncate">
+            {image ? image.name : "לא נבחר קובץ"}
+          </span>
+        </button>
         {image && (
           <div className="mt-4 flex flex-col items-center border border-green-600 p-4 rounded-lg bg-gray-800 shadow-md">
             {/* <p dir="rtl" className="text-sm text-green-400 mb-2">
@@ -275,6 +291,7 @@ const CreateATable = ({ groupId }) => {
       <button
         onClick={handleCreateRoom}
         disabled={loadingCreateTable}
+        dir="rtl"
         className={`w-full py-3 px-4 mt-6 font-bold rounded-lg shadow-md transition-colors duration-300 flex items-center justify-center gap-2 ${
           loadingCreateTable
             ? "bg-gray-500 text-gray-300 cursor-not-allowed"
@@ -284,7 +301,7 @@ const CreateATable = ({ groupId }) => {
         {loadingCreateTable ? (
           <>
             <svg
-              className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+              className="animate-spin h-5 w-5 text-white"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"
@@ -303,7 +320,7 @@ const CreateATable = ({ groupId }) => {
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
               ></path>
             </svg>
-            יוצר שולחן...
+            <span dir="rtl">יוצר שולחן...</span>
           </>
         ) : (
           "צור שולחן"

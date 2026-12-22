@@ -3,8 +3,6 @@ import { useParams } from "react-router-dom";
 import {
   collection,
   getDocs,
-  query,
-  where,
   getDoc,
   doc,
   updateDoc,
@@ -12,6 +10,7 @@ import {
 import { db } from "../config/firebase";
 import { minimalSettlement } from "../utils/balance.utils";
 import { generalMinimalSettlement } from "@/utils/generalBalance.utils";
+import { preferencesFromPlayers } from "@/utils/settlement.utils";
 import whatsappIcon from "../assets/icons/whatsapp.svg";
 import AddFoodExpenses from "@/components/AddFoodExpenses";
 
@@ -69,14 +68,11 @@ const Split = ({ isManagerMode }) => {
   useEffect(() => {
     const fetchGeneralPlayers = async () => {
       try {
-        const ids = players.map((p) => p.id);
-        if (!ids.length) return setGeneralPlayers([]);
+        if (!players.length) return setGeneralPlayers([]);
 
-        const q = query(
-          collection(db, `groups/${groupId}/generalPlayers`),
-          where("__name__", "in", ids)
+        const snap = await getDocs(
+          collection(db, `groups/${groupId}/generalPlayers`)
         );
-        const snap = await getDocs(q);
         setGeneralPlayers(
           snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
         );
@@ -95,13 +91,32 @@ const Split = ({ isManagerMode }) => {
       : { name: "Unknown", id, phoneNumber: "N/A" };
   };
 
+  const tablePlayerIds = players.map((p) => p.id);
+  const relevantPreferences = players
+    .map((player) => {
+      const generalPlayer = generalPlayers.find((gp) => gp.id === player.id);
+      const preferredIds = (generalPlayer?.preferredPayers || []).filter((id) =>
+        tablePlayerIds.includes(id)
+      );
+      if (!preferredIds.length) return null;
+      return {
+        id: player.id,
+        name: player.name,
+        preferredNames: preferredIds.map((id) => getPlayerDetails(id).name),
+      };
+    })
+    .filter(Boolean);
+
   const calculateSplit = async () => {
     const playerObjs = players.map((p) => ({
       user: p.id,
       buy_ins: p.entries,
       final_value: p.finalTotalChips,
     }));
-    const txs = minimalSettlement(playerObjs);
+    const txs = minimalSettlement(
+      playerObjs,
+      preferencesFromPlayers(generalPlayers)
+    );
 
     const results = txs.map(([debtor, creditor, amt]) => ({
       debtor: getPlayerDetails(debtor),
@@ -141,7 +156,10 @@ const Split = ({ isManagerMode }) => {
         amountPaid: due,
         amountDue: paid,
       }));
-      const txs = generalMinimalSettlement(playerArr);
+      const txs = generalMinimalSettlement(
+        playerArr,
+        preferencesFromPlayers(generalPlayers)
+      );
 
       const results = txs.map(([debtor, creditor, amt]) => ({
         debtor: getPlayerDetails(debtor),
@@ -216,6 +234,24 @@ const Split = ({ isManagerMode }) => {
           ))}
         </ul>
       </div>
+
+      {relevantPreferences.length > 0 && (
+        <div className="mb-6" dir="rtl">
+          <h2 className="text-xl font-semibold mb-3">העדפות קבלת כסף בשולחן:</h2>
+          <ul className="space-y-2">
+            {relevantPreferences.map((preference) => (
+              <li
+                key={preference.id}
+                className="p-3 border rounded-lg bg-blue-50 border-blue-200"
+              >
+                <span className="font-semibold">{preference.name}</span>
+                {" מעדיף לקבל מ: "}
+                {preference.preferredNames.join(", ")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div
         className="mt-6 border rounded-lg p-4 bg-white shadow-sm max-w-md mx-auto"
