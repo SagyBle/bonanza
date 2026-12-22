@@ -398,6 +398,7 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
             {/* Players */}
             {players.map((player) => {
               const position = positions[player.order];
+              if (!position) return null;
               return (
                 <div
                   key={player.id}

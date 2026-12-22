@@ -15,6 +15,7 @@ import {
 import { db } from "../config/firebase";
 import Asmachta from "../components/Asmachta";
 import useShuffledPlayers from '../hooks/useShuffledPlayers'
+import { compactPlayerOrders } from '../utils/playerOrder.utils'
 
 // Import icons and sounds
 import sheepIcon from "../assets/icons/sheep.svg";
@@ -244,10 +245,22 @@ const Table = ({ isManagerMode, soundEnabled }) => {
         timestamp: new Date().toISOString(),
       });
 
-      // You can also remove the player from the local state to reflect the deletion immediately
-      setPlayers((prevPlayers) =>
-        prevPlayers.filter((player) => player.id !== playerId)
+      const remainingPlayers = compactPlayerOrders(
+        players.filter((player) => player.id !== playerId)
       );
+
+      await Promise.all(
+        remainingPlayers.map((player) => {
+          const remainingPlayerRef = doc(
+            db,
+            `groups/${groupId}/tables/${tableId}/players`,
+            player.id
+          );
+          return updateDoc(remainingPlayerRef, { order: player.order });
+        })
+      );
+
+      setPlayers(remainingPlayers);
     } catch (error) {
       console.error("Error deleting player: ", error);
     }
