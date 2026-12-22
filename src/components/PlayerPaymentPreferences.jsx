@@ -83,7 +83,7 @@ const PlayerPaymentPreferences = ({ groupId }) => {
 
   return (
     <div className="p-2 sm:p-4 max-w-2xl mx-auto w-full mt-4" dir="rtl">
-      <div className="bg-white border border-gray-300 rounded-2xl shadow-md overflow-hidden">
+      <div className="bg-white border border-gray-300 rounded-2xl shadow-md overflow-visible">
         <div
           onClick={() => setOpen(!open)}
           className="flex justify-between items-center p-4 cursor-pointer bg-gray-100 rounded-t-2xl hover:bg-gray-200 select-none"
@@ -129,7 +129,7 @@ const PlayerPaymentPreferences = ({ groupId }) => {
                     return (
                       <li
                         key={player.id}
-                        className="border border-gray-200 rounded-xl p-3 bg-gray-50"
+                        className="relative border border-gray-200 rounded-xl p-3 bg-gray-50 overflow-visible"
                       >
                         <button
                           type="button"
@@ -270,11 +270,11 @@ const PreferredPayerEditor = ({
           onKeyDown={handleKeyDown}
           placeholder="חפש שחקן להוספה..."
           disabled={saving}
-          className="w-full p-2 border border-gray-300 rounded-lg bg-white"
+          className="w-full p-2 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder:text-gray-400"
         />
 
         {query.trim() && filteredPlayers.length > 0 && (
-          <ul className="absolute w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-40 overflow-y-auto z-10">
+          <ul className="relative z-20 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-40 overflow-y-auto text-right text-gray-900">
             {filteredPlayers.map((candidate, index) => (
               <li
                 key={candidate.id}
@@ -287,6 +287,10 @@ const PreferredPayerEditor = ({
               </li>
             ))}
           </ul>
+        )}
+
+        {query.trim() && filteredPlayers.length === 0 && (
+          <p className="mt-1 text-sm text-gray-500">לא נמצאו שחקנים תואמים</p>
         )}
       </div>
 
