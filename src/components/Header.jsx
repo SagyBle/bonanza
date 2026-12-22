@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import soundOnIcon from "../assets/icons/sound-on.svg";
 import soundMuteIcon from "../assets/icons/sound-mute.svg";
 import bonanzaMascot from "../assets/icons/bonanza-mascot.png";
-import kisses from "../assets/sounds/kisses.mp3";
+import { playSound } from "../utils/sound.utils";
 
 const Header = ({
   isManagerMode,
@@ -14,7 +14,6 @@ const Header = ({
   const navigate = useNavigate();
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const menuRef = useRef(null);
-  const kissesSound = new Audio(kisses);
 
   // Trap focus inside menu when open
   useEffect(() => {
@@ -62,7 +61,7 @@ const Header = ({
 
   const toggleManagerMode = () => {
     if (!isManagerMode && soundEnabled) {
-      kissesSound.play();
+      playSound("kisses");
     }
     setIsManagerMode((prev) => !prev);
     setShowMobileMenu(false);

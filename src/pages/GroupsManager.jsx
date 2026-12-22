@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { getDocs, collection, addDoc, setDoc, doc } from "firebase/firestore";
+import {
+  getDocs,
+  collection,
+  addDoc,
+  setDoc,
+  doc,
+  getCountFromServer,
+} from "firebase/firestore";
 import { db } from "../config/firebase";
 import { useNavigate } from "react-router-dom";
 
@@ -17,13 +24,26 @@ const GroupsManager = ({ isManagerMode }) => {
   const fetchGroups = async () => {
     try {
       const snapshot = await getDocs(collection(db, "groups"));
-      const groupsList = snapshot.docs.map((doc) => ({
-        ...doc.data(),
-        id: doc.id,
-      }));
+      const groupsList = await Promise.all(
+        snapshot.docs.map(async (groupDoc) => {
+          const tablesCountSnapshot = await getCountFromServer(
+            collection(db, `groups/${groupDoc.id}/tables`)
+          );
 
-      // Optional: sort by createdAt if available
-      groupsList.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+          return {
+            ...groupDoc.data(),
+            id: groupDoc.id,
+            tableCount: tablesCountSnapshot.data().count,
+          };
+        })
+      );
+
+      groupsList.sort((a, b) => {
+        if (b.tableCount !== a.tableCount) {
+          return b.tableCount - a.tableCount;
+        }
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
 
       setGroups(groupsList);
     } catch (err) {
@@ -181,7 +201,7 @@ const GroupsManager = ({ isManagerMode }) => {
       {groups.length === 0 ? (
         <p className="text-gray-500 text-center">לא נמצאו קבוצות.</p>
       ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <ul className="grid grid-cols-1 gap-4">
           {groups.map((group) => (
             <li
               key={group.id}
@@ -191,11 +211,6 @@ const GroupsManager = ({ isManagerMode }) => {
               <h2 className="text-lg font-semibold text-blue-600">
                 {group.groupName}
               </h2>
-              {group.createdBy && (
-                <p className="text-sm text-gray-500">
-                  נוצר על ידי: {group.createdBy}
-                </p>
-              )}
             </li>
           ))}
         </ul>

@@ -14,9 +14,7 @@ import {
   onSnapshot,
 } from "firebase/firestore";
 import { db } from "../../config/firebase";
-import cachingSound from "../../assets/sounds/caching.mp3";
-import sheepSound from "../../assets/sounds/sheep.mp3";
-import policeSound from "../../assets/sounds/police.mp3";
+import { playEntrySound } from "../../utils/sound.utils";
 
 const getPlayerPositions = (numPlayers) => {
   // Positions are shown from 12 oclock in the clock direction.
@@ -137,7 +135,23 @@ const getPlayerPositions = (numPlayers) => {
   return positions[numPlayers] || [];
 };
 
-const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) => {
+const CHIPS_PER_ENTRY = 100;
+
+const getDisplayedChipResult = (player) => {
+  if (player.finalTotalChips === 0) {
+    return -((player.entries || 0) * CHIPS_PER_ENTRY);
+  }
+  return player.finalTotalChips;
+};
+
+const WideDisplayNewPage = ({
+  onClose,
+  players,
+  setPlayers,
+  groupId,
+  tableId,
+  isCapturing = false,
+}) => {
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [showAsmachta, setShowAsmachta] = useState(false);
   const prevEntriesRef = useRef({});
@@ -146,10 +160,7 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
   const [showPlayerSelection, setShowPlayerSelection] = useState(false);
   const [countdownPlayer, setCountdownPlayer] = useState(null);
   const [clickTimes, setClickTimes] = useState([]);
-
-  const cachingAudio = new Audio(cachingSound);
-  const sheepAudio = new Audio(sheepSound);
-  const policeAudio = new Audio(policeSound);
+  const [moneyChipsRelation, setMoneyChipsRelation] = useState(null);
 
   // 1. Set up the Firestore snapshot listener ONCE
   useEffect(() => {
@@ -169,31 +180,45 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
     return () => unsubscribe(); // Clean up the listener on unmount
   }, [groupId, tableId, setPlayers]);
 
+  useEffect(() => {
+    const loadMoneyChipsRelation = async () => {
+      try {
+        const [tableSnap, groupSnap] = await Promise.all([
+          getDoc(doc(db, `groups/${groupId}/tables/${tableId}`)),
+          getDoc(doc(db, `groups/${groupId}`)),
+        ]);
+
+        const tableRelation = tableSnap.exists()
+          ? tableSnap.data().moneyChipsRelation
+          : null;
+        const groupData = groupSnap.exists() ? groupSnap.data() : {};
+        const groupRelation =
+          groupData.moneyChipsRelation ??
+          (groupData.forMoney && groupData.getChips
+            ? Number(groupData.getChips) / Number(groupData.forMoney)
+            : null);
+
+        setMoneyChipsRelation(tableRelation ?? groupRelation ?? null);
+      } catch (error) {
+        console.error("Failed to load chips-to-money relation:", error);
+      }
+    };
+
+    if (groupId && tableId) {
+      loadMoneyChipsRelation();
+    }
+  }, [groupId, tableId]);
+
   // 2. React to changes in players data
   useEffect(() => {
     players.forEach((player) => {
       const prevEntry = prevEntriesRef.current[player.id];
 
-      if (prevEntry !== undefined && player.entries !== prevEntry) {
+      if (prevEntry !== undefined && player.entries > prevEntry) {
         console.log("Entry changed for player:", player.name);
         setSelectedPlayer(player);
         setShowAsmachta(true);
-
-        let soundToPlay = null;
-
-        if (player.entries < 4) {
-          soundToPlay = new Audio(cachingSound);
-        } else if (player.entries === 4) {
-          soundToPlay = new Audio(sheepSound);
-        } else if (player.entries > 4) {
-          soundToPlay = new Audio(policeSound);
-        }
-
-        if (soundToPlay) {
-          soundToPlay.play().catch((e) => {
-            console.warn("Autoplay blocked or failed:", e);
-          });
-        }
+        playEntrySound(player.entries);
       }
 
       // Save current entry for next comparison
@@ -316,8 +341,29 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
     onClose();
   };
 
+  const totalHands = players.reduce(
+    (sum, player) => sum + (player.entries || 0),
+    0
+  );
+  const totalChips = totalHands * CHIPS_PER_ENTRY;
+  const totalShekels =
+    moneyChipsRelation && moneyChipsRelation > 0
+      ? totalChips / moneyChipsRelation
+      : null;
+  const shekelLabel =
+    totalShekels == null
+      ? null
+      : Number.isInteger(totalShekels)
+      ? totalShekels.toLocaleString("he-IL")
+      : totalShekels.toLocaleString("he-IL", {
+          maximumFractionDigits: 2,
+        });
+  const isSeatingShare =
+    isCapturing &&
+    players.every((player) => (player.entries || 1) <= 1);
+
   return (
-    <div className="fixed inset-0 z-50 bg-black">
+    <div id="wide-display-capture" className="fixed inset-0 z-50 bg-black">
       {showAsmachta && selectedPlayer && (
         <WideAsmachta player={selectedPlayer} onClose={handleCloseAsmachta} />
       )}
@@ -339,48 +385,52 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
         />
       )}
 
-      {/* Close button */}
-      <button
-        onClick={handleClose}
-        className="absolute top-4 right-4 z-50 px-4 py-2 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-bold rounded-lg shadow-lg hover:from-yellow-500 hover:to-yellow-700 transition-all flex items-center gap-2"
-      >
-        <span>Exit Full Screen</span>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-          stroke="currentColor"
-          className="w-6 h-6"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M9 9V4.5M9 9H4.5M9 9 3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5 5.25 5.25"
-          />
-        </svg>
-      </button>
+      {!isCapturing && (
+        <>
+          {/* Close button */}
+          <button
+            onClick={handleClose}
+            className="absolute top-4 right-4 z-50 px-4 py-2 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-bold rounded-lg shadow-lg hover:from-yellow-500 hover:to-yellow-700 transition-all flex items-center gap-2"
+          >
+            <span>Exit Full Screen</span>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1.5}
+              stroke="currentColor"
+              className="w-6 h-6"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 9V4.5M9 9H4.5M9 9 3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5 5.25 5.25"
+              />
+            </svg>
+          </button>
 
-      <button
-        className="absolute top-4 left-4 z-50 px-4 py-2 bg-gradient-to-r from-green-400 to-green-600 text-black font-bold rounded-lg shadow-lg hover:from-green-500 hover:to-green-700 transition-all flex items-center gap-2"
-        onClick={handleStartCountdown}
-      >
-        <span>התחל ספירה לאחור</span>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-          stroke="currentColor"
-          className="w-5 h-5"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      </button>
+          <button
+            className="absolute top-4 left-4 z-50 px-4 py-2 bg-gradient-to-r from-green-400 to-green-600 text-black font-bold rounded-lg shadow-lg hover:from-green-500 hover:to-green-700 transition-all flex items-center gap-2"
+            onClick={handleStartCountdown}
+          >
+            <span>התחל ספירה לאחור</span>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1.5}
+              stroke="currentColor"
+              className="w-5 h-5"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          </button>
+        </>
+      )}
 
       <div
         className="w-screen h-screen flex items-center justify-center"
@@ -392,13 +442,30 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
             <img
               src={tableHoriz}
               alt="Table"
+              crossOrigin="anonymous"
               className="w-full h-full object-contain"
             />
+
+            {!isSeatingShare && (
+            <div className="absolute top-[70%] left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none text-center">
+              <div className="rounded-2xl bg-black/50 px-5 py-1.5 shadow-lg backdrop-blur-[2px]">
+                <div className="text-3xl font-bold tracking-wide text-yellow-300 drop-shadow">
+                  {totalChips.toLocaleString("he-IL")}
+                </div>
+                {shekelLabel && (
+                  <div className="text-base font-semibold text-yellow-100/90">
+                    ({shekelLabel} ש״ח)
+                  </div>
+                )}
+              </div>
+            </div>
+            )}
 
             {/* Players */}
             {players.map((player) => {
               const position = positions[player.order];
               if (!position) return null;
+              const chipResult = getDisplayedChipResult(player);
               return (
                 <div
                   key={player.id}
@@ -409,6 +476,7 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
                   }}
                 >
                     {/* Calculate number position based on player position */}
+                    {!isSeatingShare && (
                     <div
                       className={`absolute ${
                         // Top players (position.top < -20)
@@ -457,6 +525,7 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
                         </div>
                       </div>
                     </div>
+                    )}
                     <div className="relative group">
                       <img
                         src={
@@ -465,6 +534,7 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
                             : player.avatarUrl
                         }
                         alt={player.name + "sss"}
+                        crossOrigin="anonymous"
                         className={`w-20 h-20 object-contain rounded-full transition-transform duration-300 ${
                           player.finalTotalChips || player.finalTotalChips === 0
                             ? "opacity-20"
@@ -505,15 +575,13 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
                         <div className="absolute top-[85%] left-0 right-0 flex justify-center">
                           <span
                             className={`text-xl font-bold px-3 py-1 rounded-full ${
-                              player.finalTotalChips > 0
+                              chipResult > 0
                                 ? "bg-green-900 bg-opacity-50 text-green-400"
-                                : player.finalTotalChips < 0
-                                ? "bg-red-900 bg-opacity-50 text-red-400"
-                                : "bg-gray-900 bg-opacity-50 text-gray-400"
+                                : "bg-red-900 bg-opacity-40 text-red-400 opacity-70"
                             }`}
                           >
-                            {player.finalTotalChips > 0 ? "+" : ""}
-                            {player.finalTotalChips}
+                            {chipResult > 0 ? "+" : ""}
+                            {chipResult}
                           </span>
                         </div>
                       )}
@@ -545,6 +613,7 @@ const WideDisplayNewPage = ({ onClose, players, setPlayers, groupId, tableId }) 
           <img
             src={alexisWhite}
             alt="Alexis"
+            crossOrigin="anonymous"
             className="h-8 opacity-50 hover:opacity-100 transition-opacity"
           />
         </div>

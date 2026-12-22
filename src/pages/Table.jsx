@@ -19,9 +19,7 @@ import { compactPlayerOrders } from '../utils/playerOrder.utils'
 
 // Import icons and sounds
 import sheepIcon from "../assets/icons/sheep.svg";
-import cachingSound from "../assets/sounds/caching.mp3";
-import sheepSound from "../assets/sounds/sheep.mp3";
-import policeSound from "../assets/sounds/police.mp3";
+import { playEntrySound } from "../utils/sound.utils";
 import History from "../components/hisotry/History";
 import Whatsapp from "../components/whatsapp/Whatsapp";
 import SumupPlayerModal from "../components/SumupPlayer";
@@ -35,8 +33,16 @@ import AddFoodExpenses from "../components/AddFoodExpenses";
 import AddPlayerDropdown from "../components/AddPlayerDropdown";
 import AddPlayerModal from "../components/AddPlayerModal";
 import WideDisplayNew from "../components/wideDisplay/WideDisplayNew";
+import {
+  WIDE_DISPLAY_CAPTURE_ID,
+  buildTablePdfFilename,
+  captureElementToPdfBlob,
+  shareOrDownloadPdf,
+  waitForElement,
+  waitForImages,
+} from "../utils/tablePdf.utils";
 
-const Table = ({ isManagerMode, soundEnabled }) => {
+const Table = ({ isManagerMode }) => {
   const { groupId, tableId } = useParams();
   const navigate = useNavigate();
   const [recentlyUpdated, setRecentlyUpdated] = useState({});
@@ -45,13 +51,14 @@ const Table = ({ isManagerMode, soundEnabled }) => {
   const [elapsedTime, setElapsedTime] = useState(0);
   const [newPlayerName, setNewPlayerName] = useState("");
   const [tableData, setTableData] = useState({ title: "", description: "" });
-  // const [soundEnabled, setSoundEnabled] = useState(true); // State for sound toggle
   const [showSumupPlayerModal, setShowSumupPlayerModal] = useState(false);
   const [showCloseTableModal, setShowCloseTableModal] = useState(false);
   const [playerToSumUp, setPlayerToSumUp] = useState(null);
   const [playerToAdd, setPlayerToAdd] = useState();
   const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
   const [showWideDisplay, setShowWideDisplay] = useState(false);
+  const [isCapturingPdf, setIsCapturingPdf] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const { players, loading, setPlayers } = useShuffledPlayers(groupId, tableId);
 
   // Add effect to handle body scroll when modal is open
@@ -67,10 +74,6 @@ const Table = ({ isManagerMode, soundEnabled }) => {
   }, [showWideDisplay]);
 
   const UPDATE_DURATION = 4 * 60 * 1000; // 4 minutes in milliseconds
-
-  const cachingAudio = new Audio(cachingSound);
-  const sheepAudio = new Audio(sheepSound);
-  const policeAudio = new Audio(policeSound);
 
   useEffect(() => {
     const checkTableExists = async () => {
@@ -121,25 +124,9 @@ const Table = ({ isManagerMode, soundEnabled }) => {
         updatedEntries: player.entries + 1, // Incremented value
       });
 
-      // Play sound based on the number of entries if sound is enabled
-      if (soundEnabled) {
-        const entries = player.entries + 1;
-        let soundSrc = null;
-
-        if (entries < 4) {
-          soundSrc = cachingSound;
-        } else if (entries === 4) {
-          soundSrc = sheepSound;
-        } else if (entries > 4) {
-          soundSrc = policeSound;
-        }
-
-        if (soundSrc) {
-          const audio = new Audio(soundSrc);
-          audio.play().catch((e) => {
-            console.warn("Autoplay blocked or failed:", e);
-          });
-        }
+      // Wide display plays entry sounds from Firestore updates, so avoid a double play.
+      if (!showWideDisplay) {
+        playEntrySound(player.entries + 1);
       }
     } catch (error) {
       console.error("Error updating player: ", error);
@@ -295,6 +282,40 @@ const Table = ({ isManagerMode, soundEnabled }) => {
     setPlayerToAdd("");
   };
 
+  const handleShareTablePdf = async () => {
+    if (isExportingPdf) return;
+
+    const openedWideDisplayForCapture = !showWideDisplay;
+    setIsExportingPdf(true);
+    setIsCapturingPdf(true);
+
+    try {
+      if (openedWideDisplayForCapture) {
+        setShowWideDisplay(true);
+      }
+
+      const captureRoot = await waitForElement(WIDE_DISPLAY_CAPTURE_ID);
+      await waitForImages(captureRoot);
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+
+      const pdfBlob = await captureElementToPdfBlob(captureRoot);
+      const filename = buildTablePdfFilename(tableData.title);
+      await shareOrDownloadPdf(pdfBlob, filename);
+    } catch (error) {
+      console.error("Failed to export table PDF:", error);
+      window.alert("לא ניתן ליצור PDF של השולחן. נסו שוב.");
+    } finally {
+      setIsCapturingPdf(false);
+      setIsExportingPdf(false);
+      if (openedWideDisplayForCapture) {
+        setShowWideDisplay(false);
+      }
+    }
+  };
+
   const handleSubmitPlayer = async () => {
     if (!playerToAdd) return;
 
@@ -339,29 +360,53 @@ const Table = ({ isManagerMode, soundEnabled }) => {
   return (
     <div className="p-6 max-w-4xl mx-auto bg-white">
       {/* Wide Display Toggle Button */}
-      <button
-        onClick={() => {
-          setShowWideDisplay(true);
-          document.documentElement.requestFullscreen().catch(() => {});
-        }}
-        className="mb-4 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-bold py-2 px-4 rounded-lg shadow-lg hover:from-yellow-500 hover:to-yellow-700 transition-all flex items-center gap-2"
-      >
-        <span>Show Wide Display</span>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-          stroke="currentColor"
-          className="w-6 h-6"
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <button
+          onClick={() => {
+            setShowWideDisplay(true);
+            document.documentElement.requestFullscreen().catch(() => {});
+          }}
+          className="bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-bold py-2 px-4 rounded-lg shadow-lg hover:from-yellow-500 hover:to-yellow-700 transition-all flex items-center gap-2"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"
-          />
-        </svg>
-      </button>
+          <span>Show Wide Display</span>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={1.5}
+            stroke="currentColor"
+            className="w-6 h-6"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"
+            />
+          </svg>
+        </button>
+
+        <button
+          onClick={handleShareTablePdf}
+          disabled={isExportingPdf || loading}
+          className="bg-gradient-to-r from-blue-500 to-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow-lg hover:from-blue-600 hover:to-blue-800 transition-all flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          <span>{isExportingPdf ? "יוצר PDF..." : "שתף PDF של השולחן"}</span>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={1.5}
+            stroke="currentColor"
+            className="w-6 h-6"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"
+            />
+          </svg>
+        </button>
+      </div>
 
       {/* Wide Display Modal */}
       {showWideDisplay && (
@@ -372,6 +417,7 @@ const Table = ({ isManagerMode, soundEnabled }) => {
             setPlayers={setPlayers}
             groupId={groupId}
             tableId={tableId}
+            isCapturing={isCapturingPdf}
           />
         </div>
       )}

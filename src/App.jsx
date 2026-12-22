@@ -11,7 +11,8 @@ import {
   Navigate,
   useLocation,
 } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { preloadSounds, setSoundEnabled as setSoundManagerEnabled } from "./utils/sound.utils";
 import Sumup from "./pages/Sumup";
 import Leftovers from "./pages/Leftovers";
 import Split from "./pages/Split";
@@ -24,6 +25,14 @@ import Group from "./pages/Group";
 function App() {
   const [isManagerMode, setIsManagerMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+
+  useEffect(() => {
+    preloadSounds();
+  }, []);
+
+  useEffect(() => {
+    setSoundManagerEnabled(soundEnabled);
+  }, [soundEnabled]);
 
   return (
     <div className="App min-h-screen flex flex-col">
@@ -79,12 +88,7 @@ const AppContent = ({
           />
           <Route
             path="/group/:groupId/table/:tableId"
-            element={
-              <Table
-                isManagerMode={isManagerMode}
-                soundEnabled={soundEnabled}
-              />
-            }
+            element={<Table isManagerMode={isManagerMode} />}
           />
           <Route
             path="/sumup/group/:groupId/table/:tableId"
